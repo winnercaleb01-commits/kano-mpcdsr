@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kano State MPCDSR Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/recharts@2.12.7/umd/Recharts.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;min-height:100vh}
+select,button{font-family:inherit;cursor:pointer}
+select option{color:#0f172a}
+::-webkit-scrollbar{height:4px;width:4px}
+::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:2px}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const {useState,useMemo,useEffect}=React;
+const {BarChart,Bar,LineChart,Line,Cell,XAxis,YAxis,CartesianGrid,Tooltip,Legend,ResponsiveContainer}=Recharts;
+
+const G="#15803d",AM="#b45309",RD="#b91c1c";
+const perf=v=>v>=80?G:v>=60?AM:RD;
+const perfBg=v=>v>=80?"#f0fdf4":v>=60?"#fffbeb":"#fef2f2";
+const pct=(n,d)=>d>0?Math.round(n/d*100):0;
+
+const LGAS=["Ajingi","Kano Municipal","Nassarawa","Tarauni","Ungogo","Dala","Doguwa","Sumaila"];
+const ZONES={"Ajingi":"Kano South","Kano Municipal":"Kano Central","Nassarawa":"Kano Central","Tarauni":"Kano Central","Ungogo":"Kano Central","Dala":"Kano Central","Doguwa":"Kano South","Sumaila":"Kano South"};
+const QTRS=["Q1","Q2","Q3","Q4"];
+
+function mkRng(seed){let s=seed>>>0;return()=>{s=(Math.imul(1664525,s)+1013904223)>>>0;return s/2**32;};}
+
+const DATA=(()=>{
+  const rng=mkRng(7373),rows=[];
+  QTRS.forEach((q,qi)=>{
+    LGAS.forEach((lga,li)=>{
+      if(lga==="Ajingi"&&q==="Q1"){
+        rows.push({quarter:q,lga,zone:"Kano South",hcwTrained:5,hcwTarget:10,lgaCom:1,facCom:1,numFac:9,deaths:6,deaths24h:4,formsSubmit:5,formsComplete:3,dqa:31,deathsRevd:5,deathsRptd:9,rvwSMART:3,rvw7d:4,rvwTotal:4,clinRecs:4,clinImpl:2,sysRecs:6,sysImpl:4,facAP:4,va:4,estComDeaths:3,socialSessions:3,socialPlanned:3,apIntervs:3,apTotal:3,matDeaths:2,livebirths:2024,periDeaths:5,totalBirths:400,u5Deaths:3,livebirthsU5:370});
+        return;
+      }
+      const tier=li<2?0.84:li<5?0.66:0.48,boost=1+qi*0.04;
+      const ri=(a,b)=>Math.max(a,Math.round(a+(b-a)*rng()));
+      const d=ri(5,20),nb=ri(180,600),nf=ri(6,14);
+      rows.push({quarter:q,lga,zone:ZONES[lga],hcwTrained:ri(4,14),hcwTarget:ri(14,24),lgaCom:rng()<tier?1:0,facCom:rng()<tier*0.9?1:0,numFac:nf,deaths:d,deaths24h:Math.round(d*(0.28+rng()*0.57)),formsSubmit:ri(Math.ceil(nf*0.5),nf),formsComplete:ri(Math.ceil(nf*0.4),nf),dqa:Math.min(97,Math.round(tier*100*boost*(0.82+rng()*0.32))),deathsRevd:Math.round(d*(0.38+rng()*0.52)),deathsRptd:d,rvwSMART:ri(1,5),rvw7d:ri(2,6),rvwTotal:ri(3,9),clinRecs:ri(3,9),clinImpl:ri(1,7),sysRecs:ri(2,7),sysImpl:ri(1,5),facAP:ri(2,nf),va:ri(2,8),estComDeaths:ri(3,11),socialSessions:ri(1,5),socialPlanned:ri(2,6),apIntervs:ri(1,4),apTotal:ri(2,5),matDeaths:ri(1,7),livebirths:ri(200,1900),periDeaths:ri(3,14),totalBirths:nb,u5Deaths:ri(2,11),livebirthsU5:ri(140,640)});
+    });
+  });
+  return rows;
+})();
+
+function KPI({label,value,suffix="%",color}){
+  const c=color||perf(suffix==="%"?value:65);
+  const bg=perfBg(suffix==="%"?value:65);
+  return React.createElement("div",{style:{background:bg,border:"1px solid "+c+"30",borderRadius:10,padding:"12px 16px",flex:1,minWidth:120}},
+    React.createElement("div",{style:{fontSize:11,color:"#64748b",marginBottom:4,lineHeight:1.3}},label),
+    React.createElement("div",{style:{fontSize:26,fontWeight:700,color:c,lineHeight:1}},
+      typeof value==="number"?value.toLocaleString():value,
+      React.createElement("span",{style:{fontSize:12,fontWeight:500,marginLeft:2}},suffix)
+    )
+  );
+}
+
+function Card({title,sub,children}){
+  return React.createElement("div",{style:{background:"#fff",borderRadius:10,padding:"14px 16px",border:"1px solid #e2e8f0",boxShadow:"0 1px 3px rgba(0,0,0,0.04)"}},
+    React.createElement("div",{style:{fontSize:12,fontWeight:600,color:"#0f172a",marginBottom:2}},title),
+    sub&&React.createElement("div",{style:{fontSize:10,color:"#94a3b8",marginBottom:10}},sub),
+    children
+  );
+}
+
+const TX={fontSize:9,fill:"#94a3b8"};
+const TIP={contentStyle:{fontSize:11,borderRadius:6,padding:"4px 10px",border:"1px solid #e2e8f0"}};
+const BH=200;
+
+function Dashboard(){
+  const [tab,setTab]=useState(0);
+  const [qf,setQf]=useState("All");
+  const [lf,setLf]=useState("All");
+
+  const fd=useMemo(()=>DATA.filter(d=>(qf==="All"||d.quarter===qf)&&(lf==="All"||d.lga===lf)),[qf,lf]);
+  const sum=k=>fd.reduce((a,d)=>a+(d[k]||0),0);
+  const cntIf=k=>fd.filter(d=>d[k]===1).length;
+
+  const byLGA=useMemo(()=>LGAS.map(lga=>{
+    const rows=fd.filter(d=>d.lga===lga);
+    if(!rows.length)return null;
+    const s=k=>rows.reduce((a,d)=>a+(d[k]||0),0);
+    const lb=lga.length>9?lga.slice(0,9):lga;
+    return{lga:lb,fullLga:lga,
+      trainPct:pct(s("hcwTrained"),s("hcwTarget")),
+      lgaCom:Math.round(rows.reduce((a,d)=>a+d.lgaCom,0)/rows.length*100),
+      facCom:Math.round(rows.reduce((a,d)=>a+d.facCom,0)/rows.length*100),
+      notif:pct(s("deaths24h"),s("deaths")),
+      form:pct(s("formsComplete"),s("formsSubmit")),
+      dqa:Math.round(rows.reduce((a,d)=>a+d.dqa,0)/rows.length),
+      rev:pct(s("deathsRevd"),s("deathsRptd")),
+      smart:pct(s("rvwSMART"),s("rvwTotal")),
+      timely:pct(s("rvw7d"),s("rvwTotal")),
+      clinI:pct(s("clinImpl"),s("clinRecs")),
+      sysI:pct(s("sysImpl"),s("sysRecs")),
+      vaR:pct(s("va"),s("estComDeaths")),
+      soc:pct(s("socialSessions"),s("socialPlanned")),
+      mmr:s("livebirths")?Math.round(s("matDeaths")/s("livebirths")*100000):0,
+      pmr:s("totalBirths")?Math.round(s("periDeaths")/s("totalBirths")*1000):0,
+      u5:s("livebirthsU5")?Math.round(s("u5Deaths")/s("livebirthsU5")*1000):0};
+  }).filter(Boolean),[fd]);
+
+  const byQtr=useMemo(()=>QTRS.map(q=>{
+    const rows=DATA.filter(d=>d.quarter===q&&(lf==="All"||d.lga===lf));
+    if(!rows.length)return null;
+    const s=k=>rows.reduce((a,d)=>a+(d[k]||0),0);
+    return{q,
+      notif:pct(s("deaths24h"),s("deaths")),
+      dqa:Math.round(rows.reduce((a,d)=>a+d.dqa,0)/rows.length),
+      rev:pct(s("deathsRevd"),s("deathsRptd")),
+      clin:pct(s("clinImpl"),s("clinRecs")),
+      sys:pct(s("sysImpl"),s("sysRecs")),
+      va:pct(s("va"),s("estComDeaths")),
+      mmr:s("livebirths")?Math.round(s("matDeaths")/s("livebirths")*100000):0,
+      pmr:s("totalBirths")?Math.round(s("periDeaths")/s("totalBirths")*1000):0,
+      u5:s("livebirthsU5")?Math.round(s("u5Deaths")/s("livebirthsU5")*1000):0};
+  }).filter(Boolean),[lf]);
+
+  const k={
+    train:pct(sum("hcwTrained"),sum("hcwTarget")),
+    lgaCom:fd.length?Math.round(cntIf("lgaCom")/fd.length*100):0,
+    facCom:fd.length?Math.round(cntIf("facCom")/fd.length*100):0,
+    notif:pct(sum("deaths24h"),sum("deaths")),
+    form:pct(sum("formsComplete"),sum("formsSubmit")),
+    dqa:fd.length?Math.round(fd.reduce((a,d)=>a+d.dqa,0)/fd.length):0,
+    rev:pct(sum("deathsRevd"),sum("deathsRptd")),
+    smart:pct(sum("rvwSMART"),sum("rvwTotal")),
+    timely:pct(sum("rvw7d"),sum("rvwTotal")),
+    clin:pct(sum("clinImpl"),sum("clinRecs")),
+    sys:pct(sum("sysImpl"),sum("sysRecs")),
+    ap:pct(sum("facAP"),sum("numFac")),
+    va:pct(sum("va"),sum("estComDeaths")),
+    soc:pct(sum("socialSessions"),sum("socialPlanned")),
+    apI:pct(sum("apIntervs"),sum("apTotal")),
+    mmr:sum("livebirths")?Math.round(sum("matDeaths")/sum("livebirths")*100000):0,
+    pmr:sum("totalBirths")?Math.round(sum("periDeaths")/sum("totalBirths")*1000):0,
+    u5:sum("livebirthsU5")?Math.round(sum("u5Deaths")/sum("livebirthsU5")*1000):0,
+  };
+
+  const TABS=[
+    {lbl:"Governance",icon:"⚙",col:"#0f766e"},
+    {lbl:"Surveillance",icon:"📋",col:"#1d4ed8"},
+    {lbl:"Review Quality",icon:"🔍",col:"#7c3aed"},
+    {lbl:"Recommendations",icon:"📌",col:"#b45309"},
+    {lbl:"Community",icon:"👥",col:"#166534"},
+    {lbl:"Mortality",icon:"📊",col:"#9f1239"},
+  ];
+
+  const e=React.createElement;
+  const Grid=({children})=>e("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(300px,1fr))",gap:14}},children);
+  const Row=({children})=>e("div",{style:{display:"flex",gap:10,flexWrap:"wrap",marginBottom:16}},children);
+
+  const panels=[
+    e("div",{key:"g"},
+      e(Row,null,e(KPI,{label:"HCW Training Coverage",value:k.train}),e(KPI,{label:"LGA Committees Active",value:k.lgaCom}),e(KPI,{label:"Facility Committees Active",value:k.facCom}),e(KPI,{label:"HCW Trained (cumulative)",value:sum("hcwTrained"),suffix:"",color:"#0f766e"})),
+      e(Grid,null,
+        e(Card,{title:"Training coverage by LGA (%)",sub:"Cumulative trained ÷ target headcount"},
+          e(ResponsiveContainer,{width:"100%",height:BH},e(BarChart,{data:byLGA,margin:{left:-12,right:5,top:4}},e(CartesianGrid,{strokeDasharray:"3 3",stroke:"#f1f5f9"}),e(XAxis,{dataKey:"lga",tick:TX}),e(YAxis,{domain:[0,100],tick:TX}),e(Tooltip,TIP),e(Bar,{dataKey:"trainPct",radius:[3,3,0,0]},byLGA.map((d,i)=>e(Cell,{key:i,fill:perf(d.trainPct)})))))),
+        e(Card,{title:"Steering committee formation (%)",sub:"LGA vs facility-level committees"},
+          e(ResponsiveContainer,{width:"100%",height:BH},e(BarChart,{data:byLGA,margin:{left:-12,right:5,top:4}},e(CartesianGrid,{strokeDasharray:"3 3",stroke:"#f1f5f9"}),e(XAxis,{dataKey:"lga",tick:TX}),e(YAxis,{domain:[0,100],tick:TX}),e(Tooltip,TIP),e(Legend,{wrapperStyle:{fontSize:10}}),e(Bar,{dataKey:"lgaCom",name:"LGA Committee",fill:"#0d9488",radius:[3,3,0,0]}),e(Bar,{dataKey:"facCom",name:"Facility Committee",fill:"#0891b2",radius:[3,3,0,0]}))))
+      )
+    ),
+    e("div",{key:"s"},
+      e(Row,null,e(KPI,{label:"Notification timeliness",value:k.notif}),e(KPI,{label:"Form completeness",value:k.form}),e(KPI,{label:"Average DQA score",value:k.dqa}),e(KPI,{label:"Total deaths reported",value:sum("deaths"),suffix:"",color:"#1d4ed8"})),
+      e(Grid,null,
+        e(Card,{title:"Death notification timeliness by LGA (%)",sub:"Notified within 24 h ÷ total deaths"},
+          e(ResponsiveContainer,{width:"100%",height:BH},e(BarChart,{data:byLGA,margin:{left:-12,right:5,top:4}},e(CartesianGrid,{strokeDasharray:"3 3",stroke:"#f1f5f9"}),e(XAxis,{dataKey:"lga",tick:TX}),e(YAxis,{domain:[0,100],tick:TX}),e(Tooltip,TIP),e(Bar,{dataKey:"notif",radius:[3,3,0,0]},byLGA.map((d,i)=>e(Cell,{key:i,fill:perf(d.notif)})))))),
+        e(Card,{title:"DQA score & timeliness — quarterly trend"},
+          e(ResponsiveContainer,{width:"100%",height:BH},e(LineChart,{data:byQtr,margin:{left:-12,right:5,top:4}},e(CartesianGrid,{strokeDasharray:"3 3",stroke:"#f1f5f9"}),e(XAxis,{dataKey:"q",tick:TX}),e(YAxis,{domain:[0,100],tick:TX}),e(Tooltip,TIP),e(Legend,{wrapperStyle:{fontSize:10}}),e(Line,{type:"monotone",dataKey:"dqa",name:"DQA Score",stroke:"#1d4ed8",strokeWidth:2,dot:{r:4}}),e(Line,{type:"monotone",dataKey:"notif",name:"Timeliness",stroke:"#0891b2",strokeWidth:2,dot:{r:4},strokeDasharray:"5 4"}))))
+      )
+    ),
+    e("div",{key:"r"},
+      e(Row,null,e(KPI,{label:"Deaths reviewed",value:k.rev}),e(KPI,{label:"Reviews with SMART plans",value:k.smart}),e(KPI,{label:"Reviews completed ≤7 days",value:k.timely}),e(KPI,{label:"Total reviews done",value:sum("rvwTotal"),suffix:"",color:"#7c3aed"})),
+      e(Grid,null,
+        e(Card,{title:"Death review rate by LGA (%)",sub:"Deaths reviewed ÷ deaths reported"},
+          e(ResponsiveContainer,{width:"100%",height:BH},e(BarChart,{data:byLGA,margin:{left:-12,right:5,top:4}},e(CartesianGrid,{strokeDasharray:"3 3",stroke:"#f1f5f9"}),e(XAxis,{dataKey:"lga",tick:TX}),e(YAxis,{domain:[0,100],tick:TX}),e(Tooltip,TIP),e(Bar,{dataKey:"rev",radius:[3,3,0,0]},byLGA.map((d,i)=>e(Cell,{key:i,fill:perf(d.rev)})))))),
+        e(Card,{title:"SMART plans & timeliness by LGA (%)"},
+          e(ResponsiveContainer,{width:"100%",height:BH},e(BarChart,{data:byLGA,margin:{left:-12,right:5,top:4}},e(CartesianGrid,{strokeDasharray:"3 3",stroke:"#f1f5f9"}),e(XAxis,{dataKey:"lga",tick:TX}),e(YAxis,{domain:[0,100],tick:TX}),e(Tooltip,TIP),e(Legend,{wrapperStyle:{fontSize:10}}),e(Bar,{dataKey:"smart",name:"SMART Plans",fill:"#7c3aed",radius:[3,3,0,0]}),e(Bar,{dataKey:"timely",name:"Within 7 Days",fill:"#a78bfa",radius:[3,3,0,0]}))))
+      )
+    ),
+    e("div",{key:"rc"},
+      e(Row,null,e(KPI,{label:"Clinical recs implemented",value:k.clin}),e(KPI,{label:"Systemic recs implemented",value:k.sys}),e(KPI,{label:"Facilities with action plans",value:k.ap}),e(KPI,{label:"Clinical recs issued",value:sum("clinRecs"),suffix:"",color:"#b45309"})),
+      e(Grid,null,
+        e(Card,{title:"Recommendation implementation by LGA (%)",sub:"Clinical vs systemic"},
+          e(ResponsiveContainer,{width:"100%",height:BH},e(BarChart,{data:byLGA,margin:{left:-12,right:5,top:4}},e(CartesianGrid,{strokeDasharray:"3 3",stroke:"#f1f5f9"}),e(XAxis,{dataKey:"lga",tick:TX}),e(YAxis,{domain:[0,100],tick:TX}),e(Tooltip,TIP),e(Legend,{wrapperStyle:{fontSize:10}}),e(Bar,{dataKey:"clinI",name:"Clinical",fill:"#b45309",radius:[3,3,0,0]}),e(Bar,{dataKey:"sysI",name:"Systemic",fill:"#d97706",radius:[3,3,0,0]})))),
+        e(Card,{title:"Implementation trend by quarter (%)"},
+          e(ResponsiveContainer,{width:"100%",height:BH},e(LineChart,{data:byQtr,margin:{left:-12,right:5,top:4}},e(CartesianGrid,{strokeDasharray:"3 3",stroke:"#f1f5f9"}),e(XAxis,{dataKey:"q",tick:TX}),e(YAxis,{domain:[0,100],tick:TX}),e(Tooltip,TIP),e(Legend,{wrapperStyle:{fontSize:10}}),e(Line,{type:"monotone",dataKey:"clin",name:"Clinical",stroke:"#b45309",strokeWidth:2,dot:{r:4}}),e(Line,{type:"monotone",dataKey:"sys",name:"Systemic",stroke:"#d97706",strokeWidth:2,dot:{r:4},strokeDasharray:"5 4"}))))
+      )
+    ),
+    e("div",{key:"c"},
+      e(Row,null,e(KPI,{label:"Verbal autopsy coverage",value:k.va}),e(KPI,{label:"Social autopsy completion",value:k.soc}),e(KPI,{label:"Community action plans impl.",value:k.apI}),e(KPI,{label:"Verbal autopsies done",value:sum("va"),suffix:"",color:"#166534"})),
+      e(Grid,null,
+        e(Card,{title:"Verbal autopsy coverage by LGA (%)",sub:"VA conducted ÷ estimated community deaths"},
+          e(ResponsiveContainer,{width:"100%",height:BH},e(BarChart,{data:byLGA,margin:{left:-12,right:5,top:4}},e(CartesianGrid,{strokeDasharray:"3 3",stroke:"#f1f5f9"}),e(XAxis,{dataKey:"lga",tick:TX}),e(YAxis,{domain:[0,100],tick:TX}),e(Tooltip,TIP),e(Bar,{dataKey:"vaR",radius:[3,3,0,0]},byLGA.map((d,i)=>e(Cell,{key:i,fill:perf(d.vaR)})))))),
+        e(Card,{title:"Community engagement trend by quarter (%)"},
+          e(ResponsiveContainer,{width:"100%",height:BH},e(LineChart,{data:byQtr,margin:{left:-12,right:5,top:4}},e(CartesianGrid,{strokeDasharray:"3 3",stroke:"#f1f5f9"}),e(XAxis,{dataKey:"q",tick:TX}),e(YAxis,{domain:[0,100],tick:TX}),e(Tooltip,TIP),e(Line,{type:"monotone",dataKey:"va",name:"VA Coverage",stroke:"#15803d",strokeWidth:2,dot:{r:4}}))))
+      )
+    ),
+    e("div",{key:"m"},
+      e(Row,null,e(KPI,{label:"MMR (per 100,000 LB)",value:k.mmr,suffix:"",color:k.mmr<500?G:RD}),e(KPI,{label:"PMR (per 1,000 births)",value:k.pmr,suffix:"",color:k.pmr<25?G:RD}),e(KPI,{label:"U5MR (per 1,000 LB)",value:k.u5,suffix:"",color:k.u5<30?G:RD}),e(KPI,{label:"Total maternal deaths",value:sum("matDeaths"),suffix:"",color:"#9f1239"})),
+      e(Grid,null,
+        e(Card,{title:"Mortality rates trend by quarter",sub:"MMR per 100k · PMR and U5MR per 1,000"},
+          e(ResponsiveContainer,{width:"100%",height:BH},e(LineChart,{data:byQtr,margin:{left:-12,right:5,top:4}},e(CartesianGrid,{strokeDasharray:"3 3",stroke:"#f1f5f9"}),e(XAxis,{dataKey:"q",tick:TX}),e(YAxis,{tick:TX}),e(Tooltip,TIP),e(Legend,{wrapperStyle:{fontSize:10}}),e(Line,{type:"monotone",dataKey:"mmr",name:"MMR /100k",stroke:"#9f1239",strokeWidth:2,dot:{r:4}}),e(Line,{type:"monotone",dataKey:"pmr",name:"PMR /1k",stroke:"#b45309",strokeWidth:2,dot:{r:4},strokeDasharray:"5 4"}),e(Line,{type:"monotone",dataKey:"u5",name:"U5MR /1k",stroke:"#0891b2",strokeWidth:2,dot:{r:4},strokeDasharray:"3 3"})))),
+        e(Card,{title:"Maternal mortality ratio by LGA (per 100,000 LB)"},
+          e(ResponsiveContainer,{width:"100%",height:BH},e(BarChart,{data:byLGA,margin:{left:-12,right:5,top:4}},e(CartesianGrid,{strokeDasharray:"3 3",stroke:"#f1f5f9"}),e(XAxis,{dataKey:"lga",tick:TX}),e(YAxis,{tick:TX}),e(Tooltip,TIP),e(Bar,{dataKey:"mmr",fill:"#9f1239",radius:[3,3,0,0]}))))
+      )
+    ),
+  ];
+
+  return e("div",{style:{fontFamily:"system-ui,-apple-system,sans-serif",background:"#f8fafc",minHeight:"100vh"}},
+    e("div",{style:{background:"#0f766e",padding:"14px 20px"}},
+      e("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:10}},
+        e("div",null,
+          e("div",{style:{fontSize:17,fontWeight:700,color:"#fff",letterSpacing:-0.3}},"Kano State MPCDSR Dashboard"),
+          e("div",{style:{fontSize:11,color:"rgba(255,255,255,0.82)",marginTop:3}},"Maternal, Perinatal & Child Death Surveillance & Response · 2023")
+        ),
+        e("div",{style:{display:"flex",gap:8}},
+          e("select",{value:qf,onChange:ev=>setQf(ev.target.value),style:{fontSize:11,padding:"5px 9px",borderRadius:6,border:"none",background:"rgba(255,255,255,0.2)",color:"#fff"}},
+            e("option",{value:"All"},"All Quarters"),
+            QTRS.map(q=>e("option",{key:q,value:q},q+" 2023"))
+          ),
+          e("select",{value:lf,onChange:ev=>setLf(ev.target.value),style:{fontSize:11,padding:"5px 9px",borderRadius:6,border:"none",background:"rgba(255,255,255,0.2)",color:"#fff"}},
+            e("option",{value:"All"},"All LGAs"),
+            LGAS.map(l=>e("option",{key:l,value:l},l))
+          )
+        )
+      )
+    ),
+    e("div",{style:{display:"flex",background:"#fff",borderBottom:"1px solid #e2e8f0",overflowX:"auto"}},
+      TABS.map((t,i)=>e("button",{key:i,onClick:()=>setTab(i),
+        style:{padding:"11px 16px",fontSize:11,fontWeight:600,border:"none",background:"transparent",
+          color:tab===i?t.col:"#64748b",borderBottom:tab===i?"2px solid "+t.col:"2px solid transparent",
+          whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:5}},
+        t.icon," ",t.lbl
+      ))
+    ),
+    e("div",{style:{padding:16,maxWidth:1200,margin:"0 auto"}},
+      e("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14,flexWrap:"wrap",gap:8}},
+        e("div",{style:{fontSize:12,color:"#475569",fontWeight:500}},
+          fd.length+" records · "+(qf==="All"?"All quarters":qf)+" · "+(lf==="All"?"All LGAs":lf)
+        ),
+        e("div",{style:{display:"flex",gap:8,fontSize:10}},
+          e("span",{style:{background:"#dcfce7",color:G,padding:"2px 8px",borderRadius:4,fontWeight:500}},"● ≥80% Good"),
+          e("span",{style:{background:"#fef3c7",color:AM,padding:"2px 8px",borderRadius:4,fontWeight:500}},"● 60–79% Fair"),
+          e("span",{style:{background:"#fee2e2",color:RD,padding:"2px 8px",borderRadius:4,fontWeight:500}},"● <60% Poor")
+        )
+      ),
+      panels[tab]
+    ),
+    e("div",{style:{textAlign:"center",padding:"20px 0",fontSize:10,color:"#94a3b8",borderTop:"1px solid #e2e8f0",marginTop:20}},
+      "Kano State Ministry of Health · MPCDSR Programme · ",new Date().getFullYear()
+    )
+  );
+}
+
+const root=ReactDOM.createRoot(document.getElementById("root"));
+root.render(React.createElement(Dashboard));
+</script>
+</body>
+</html>
